@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plants vs. Zombies</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+
+body {
+  background: #1a1a2e;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+}
+
+.game-wrapper {
+  background: #4a6b3f;
+  padding: 20px 20px 10px;
+  border-radius: 16px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  border: 3px solid #3a5a2f;
+}
+
+/* Top Bar */
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, #5a3d2b, #3d2a1c);
+  border-radius: 10px;
+  margin-bottom: 8px;
+  border: 2px solid #2d1f14;
+  min-height: 70px;
+  flex-wrap: wrap;
+}
+
+.sun-counter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #f5e6c8;
+  padding: 4px 14px 4px 8px;
+  border-radius: 20px;
+  border: 2px solid #d4a843;
+  font-weight: bold;
+  font-size: 18px;
+  color: #5a3d1a;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+  min-width: 80px;
+  justify-content: center;
+}
+
+.sun-counter .sun-icon {
+  width: 24px; height: 24px;
+  background: radial-gradient(circle, #ffd700, #ffa500);
+  border-radius: 50%;
+  box-shadow: 0 0 10px rgba(255,200,0,0.5);
+}
+
+.plant-cards {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.plant-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 62px;
+  background: linear-gradient(180deg, #e8d5b0, #c4a87a);
+  border: 2px solid #8a7a5a;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: bold;
+  color: #3a2a1a;
+  transition: all 0.15s;
+  position: relative;
+  gap: 2px;
+}
+
+.plant-card:hover:not(.disabled) { border-color: #ffd700; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+.plant-card.selected { border-color: #ffd700; box-shadow: 0 0 15px rgba(255,215,0,0.5); background: linear-gradient(180deg, #f0e0c0, #d4b88a); }
+.plant-card.disabled { opacity: 0.4; cursor: not-allowed; }
+
+.plant-card .cost {
+  font-size: 9px;
+  color: #5a4a2a;
+  background: rgba(255,215,0,0.3);
+  padding: 0 6px;
+  border-radius: 6px;
+}
+
+.plant-card .emoji { font-size: 22px; line-height: 1; }
+
+.wave-info {
+  color: #f5e6c8;
+  font-size: 12px;
+  text-align: right;
+  min-width: 70px;
+  line-height: 1.3;
+}
+
+/* Game Canvas */
+canvas {
+  display: block;
+  border-radius: 8px;
+  border: 3px solid #3a5a2f;
+  background: #7ec850;
+  cursor: crosshair;
+  width: 800px;
+  height: 600px;
+}
+
+/* Game Over overlay */
+.game-over-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  z-index: 100;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.game-over-overlay.show { display: flex; }
+
+.game-over-box {
+  background: #2a1a0a;
+  border: 4px solid #8a4a2a;
+  border-radius: 20px;
+  padding: 40px 60px;
+  text-align: center;
+  box-shadow: 0 0 60px rgba(200,50,0,0.3);
+}
+
+.game-over-box h1 {
+  font-size: 48px;
+  color: #ff4444;
+  text-shadow: 0 0 20px rgba(255,0,0,0.5);
+  margin-bottom: 10px;
+}
+
+.game-over-box p {
+  color: #d4b88a;
+  font-size: 18px;
+  margin-bottom: 20px;
+}
+
+.btn-restart {
+  background: #4a8a3f;
+  color: white;
+  border: none;
+  padding: 12px 40px;
+  font-size: 20px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: bold;
+  transition: all 0.2s;
+  border-bottom: 4px solid #2a5a1f;
+}
+
+.btn-restart:hover { background: #5a9a4f; transform: translateY(-2px); }
+
+.game-over-box.win h1 { color: #ffd700; text-shadow: 0 0 20px rgba(255,215,0,0.5); }
+
+/* Responsive */
+@media (max-width: 840px) {
+  .game-wrapper { padding: 10px; }
+  canvas { width: 100%; height: auto; aspect-ratio: 800/600; }
+  .plant-card { width: 50px; height: 54px; }
+  .plant-card .emoji { font-size: 18px; }
+}
+</style>
+</head>
+<body>
+
+<div class="game-wrapper">
+  <div class="top-bar">
+    <div class="sun-counter">
+      <div class="sun-icon"></div>
+      <span id="sunDisplay">150</span>
+    </div>
+    <div class="plant-cards" id="plantCards"></div>
+    <div class="wave-info">
+      <div id="waveDisplay">准备</div>
+      <div id="zombieCount" style="font-size:10px;opacity:0.7"></div>
+    </div>
+  </div>
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+</div>
+
+<div class="game-over-overlay" id="gameOverOverlay">
+  <div class="game-over-box" id="gameOverBox">
+    <h1 id="gameOverTitle">游戏结束</h1>
+    <p id="gameOverMsg">僵尸闯入了你的房子！</p>
+    <button class="btn-restart" onclick="restartGame()">重新开始</button>
+  </div>
+</div>
+
+<script>
+/* ====================================================
+   Plants vs. Zombies — HTML5 Canvas Game
+   ==================================================== */
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = 800, H = 600;
+
+// ---------- Constants ----------
+const ROWS = 5;
+const COLS = 9;
+const CELL_W = 80;
+const CELL_H = 100;
+const GRID_X = 40;
+const GRID_Y = 80;
+
+const PLANT_TYPES = {
+  sunflower: { id:'sunflower', name:'向日葵', cost:50, hp:100, cooldown:6, emoji:'🌻', color:'#ffd700' },
+  peashooter: { id:'peashooter', name:'豌豆射手', cost:100, hp:100, cooldown:4, emoji:'🟢', color:'#4a8a3f', damage:20, shootInterval:1.8 },
+  snowpea: { id:'snowpea', name:'寒冰射手', cost:175, hp:100, cooldown:5, emoji:'🔵', color:'#5ac8fa', damage:18, shootInterval:2.0, slowFactor:0.5, slowDuration:3 },
+  wallnut: { id:'wallnut', name:'坚果墙', cost:50, hp:400, cooldown:8, emoji:'🥜', color:'#c4a050' },
+};
+
+const PLANTS_LIST = [PLANT_TYPES.sunflower, PLANT_TYPES.peashooter, PLANT_TYPES.snowpea, PLANT_TYPES.wallnut];
+
+const ZOMBIE_TYPES = {
+  basic: { id:'basic', name:'普通僵尸', hp:100, speed:22, damage:10, eatInterval:0.5, color:'#6a7a4a' },
+  cone: { id:'cone', name:'路障僵尸', hp:200, speed:22, damage:10, eatInterval:0.5, color:'#8a7a3a' },
+  bucket: { id:'bucket', name:'铁桶僵尸', hp:400, speed:18, damage:12, eatInterval:0.5, color:'#7a7a8a' },
+};
+
+// ---------- Game State ----------
+let G = null;
+
+function initGame() {
+  G = {
+    sun: 150,
+    plants: [],
+    zombies: [],
+    projectiles: [],
+    suns: [],
+    particles: [],
+    wave: 0,
+    maxWaves: 8,
+    totalZombiesInWave: 0,
+    waveDelay: 3,
+    spawnPlan: null,
+    spawnIndex: 0,
+    gameOver: false,
+    victory: false,
+    selectedPlant: null,
+    plantCooldowns: {},
+    lastSunDrop: 4,
+    sunDropInterval: 7,
+    time: 0,
+    _mx: 0, _my: 0,
+  };
+  buildUI();
+  updateUI();
+}
+
+// ---------- UI ----------
+function buildUI() {
+  const el = document.getElementById('plantCards');
+  el.innerHTML = '';
+  PLANTS_LIST.forEach(p => {
+    const card = document.createElement('div');
+    card.className = 'plant-card';
+    card.dataset.id = p.id;
+    card.innerHTML = `<div class="emoji">${p.emoji}</div><div class="cost">☀${p.cost}</div>`;
+    card.addEventListener('click', () => selectPlant(p.id));
+    el.appendChild(card);
+  });
+}
+
+function selectPlant(id) {
+  if (G.gameOver) return;
+  const t = PLANT_TYPES[id];
+  if (!t) return;
+  if (G.sun < t.cost) return;
+  if ((G.plantCooldowns[t.id] || 0) > 0) return;
+  G.selectedPlant = G.selectedPlant && G.selectedPlant.id === id ? null : t;
+  updateUI();
+}
+
+function updateUI() {
+  document.getElementById('sunDisplay').textContent = Math.floor(G.sun);
+  document.querySelectorAll('.plant-card').forEach(card => {
+    const t = PLANT_TYPES[card.dataset.id];
+    const cd = G.plantCooldowns[t.id] || 0;
+    const ok = G.sun >= t.cost && cd <= 0 && !G.gameOver;
+    card.classList.toggle('disabled', !ok);
+    card.classList.toggle('selected', G.selectedPlant && G.selectedPlant.id === t.id);
+    let cdEl = card.querySelector('.cd');
+    if (cd > 0) {
+      if (!cdEl) { cdEl = document.createElement('div'); cdEl.className = 'cd'; cdEl.style.cssText = 'position:absolute;inset:0;background:rgba(0,0,0,0.5);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:13px;color:#fff;font-weight:bold;'; card.appendChild(cdEl); }
+      cdEl.textContent = cd.toFixed(1);
+    } else if (cdEl) cdEl.remove();
+  });
+  const alive = G.zombies.filter(z => z.hp > 0).length;
+  document.getElementById('waveDisplay').textContent = G.gameOver ? (G.victory ? '胜利！' : '失败') : G.wave === 0 ? '准备中...' : `第 ${G.wave}/${G.maxWaves} 波`;
+  document.getElementById('zombieCount').textContent = alive > 0 ? `僵尸: ${alive}` : '';
+}
+
+// ---------- Helpers ----------
+function cellCenter(r, c) { return { x: GRID_X + c * CELL_W + CELL_W/2, y: GRID_Y + r * CELL_H + CELL_H/2 }; }
+function cellFromPos(mx, my) {
+  const c = Math.floor((mx - GRID_X) / CELL_W), r = Math.floor((my - GRID_Y) / CELL_H);
+  if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
+  return { row: r, col: c };
+}
+function isOccupied(r, c) { return G.plants.some(p => p.row === r && p.col === c && p.hp > 0); }
+
+// ---------- Factory ----------
+function addPlant(type, row, col) {
+  const p = cellCenter(row, col);
+  G.plants.push({ row, col, x:p.x, y:p.y, type, hp:type.hp, maxHp:type.hp, shootTimer:0, sunTimer:10+Math.random()*3, phase:Math.random()*6.28 });
+  G.sun -= type.cost;
+  G.plantCooldowns[type.id] = type.cooldown;
+  G.selectedPlant = null;
+  updateUI();
+}
+
+function spawnZombie(type, row) {
+  G.zombies.push({ row, x:GRID_X+COLS*CELL_W+30+Math.random()*60, y:GRID_Y+row*CELL_H+CELL_H/2, type, hp:type.hp, maxHp:type.hp, speed:type.speed, baseSpeed:type.speed, damage:type.damage, eatInterval:type.eatInterval, eating:false, eatTimer:0, slowTimer:0, phase:Math.random()*6.28 });
+}
+
+function dropSun(x, y, value, fromPlant) {
+  G.suns.push({ x, y, targetY:fromPlant ? y+20+Math.random()*60 : GRID_Y+Math.random()*ROWS*CELL_H, value, life:600, falling:true, fromPlant, size:28, collected:false, alpha:1 });
+}
+
+function addProjectile(x, y, row, damage, slow) {
+  G.projectiles.push({ x, y, row, speed:280, damage, slow:slow||0, slowDuration:slow?3:0, size:6, hit:false });
+}
+
+function addParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) { const a=Math.random()*6.28, s=Math.random()*60+20; G.particles.push({ x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s-20, color, life:30+Math.random()*20, maxLife:50, size:2+Math.random()*3 }); }
+}
+
+// ---------- Wave System ----------
+function startWave() {
+  G.wave++;
+  if (G.wave > G.maxWaves) { G.victory=true; G.gameOver=true; showGameOver(); return; }
+  const total = Math.min(3 + G.wave * 2, 18);
+  const queue = [];
+  for (let i = 0; i < total; i++) {
+    let t = ZOMBIE_TYPES.basic;
+    const r = Math.random();
+    if (G.wave >= 3 && r < 0.2) t = ZOMBIE_TYPES.bucket;
+    else if (G.wave >= 2 && r < 0.35) t = ZOMBIE_TYPES.cone;
+    queue.push(t);
+  }
+  for (let i = queue.length-1; i > 0; i--) { const j=Math.floor(Math.random()*(i+1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
+  G.spawnPlan = queue.map(t => ({ type:t, row:Math.floor(Math.random()*ROWS), delay:0.8+Math.random()*0.6 }));
+  G.spawnIndex = 0;
+  G.waveDelay = 2;
+  updateUI();
+}
+
+function processWave(dt) {
+  if (G.gameOver || G.wave === 0) {
+    if (G.wave === 0) { G.waveDelay -= dt; if (G.waveDelay <= 0) startWave(); }
+    return;
+  }
+  if (!G.spawnPlan || G.spawnIndex >= G.spawnPlan.length) {
+    if (G.zombies.filter(z=>z.hp>0).length === 0 && G.wave <= G.maxWaves) {
+      G.waveDelay -= dt;
+      if (G.waveDelay <= 0) { G.waveDelay=4; startWave(); }
+    }
+    return;
+  }
+  G.waveDelay -= dt;
+  if (G.waveDelay <= 0) {
+    const n = G.spawnPlan[G.spawnIndex];
+    spawnZombie(n.type, n.row);
+    G.spawnIndex++;
+    G.waveDelay = n.delay;
+  }
+}
+
+// ---------- Update ----------
+function update(dt) {
+  if (G.gameOver) return;
+  G.time += dt;
+
+  Object.keys(G.plantCooldowns).forEach(k => G.plantCooldowns[k] = Math.max(0, G.plantCooldowns[k] - dt));
+
+  // Sun drops
+  G.lastSunDrop += dt;
+  if (G.lastSunDrop >= G.sunDropInterval) {
+    G.lastSunDrop = 0;
+    G.sunDropInterval = 6 + Math.random() * 4;
+    dropSun(GRID_X+20+Math.random()*(COLS*CELL_W-40), 0, 25, false);
+  }
+
+  // Suns
+  G.suns.forEach(s => {
+    if (s.collected) { s.alpha -= dt * 2; return; }
+    if (s.falling) { s.y += 60 * dt; if (s.y >= s.targetY) { s.y = s.targetY; s.falling = false; } }
+    s.life -= dt * 60;
+  });
+  G.suns = G.suns.filter(s => s.alpha > 0 && s.life > 0);
+
+  // Plants
+  G.plants.forEach(p => {
+    if (p.hp <= 0) return;
+    if (p.type.id === 'sunflower') {
+      p.sunTimer -= dt;
+      if (p.sunTimer <= 0) { p.sunTimer = Math.max(5, 10+Math.random()*3-G.wave*0.2); dropSun(p.x-10+Math.random()*20, p.y-10, 25, true); }
+    }
+    if (p.type.shootInterval) {
+      if (G.zombies.some(z => z.hp > 0 && z.row === p.row && z.x > p.x)) {
+        p.shootTimer -= dt;
+        if (p.shootTimer <= 0) { p.shootTimer = p.type.shootInterval; addProjectile(p.x+20, p.y-4, p.row, p.type.damage, p.type.slowFactor||0); }
+      } else p.shootTimer = Math.min(p.shootTimer, p.type.shootInterval * 0.5);
+    }
+  });
+  G.plants = G.plants.filter(p => p.hp > 0);
+
+  // Zombies
+  G.zombies.forEach(z => {
+    if (z.hp <= 0) return;
+    z.slowTimer = Math.max(0, z.slowTimer - dt);
+    z.speed = z.slowTimer > 0 ? z.baseSpeed * 0.5 : z.baseSpeed;
+    const target = G.plants.find(p => p.row === z.row && p.hp > 0 && Math.abs(p.x - z.x) < 30);
+    if (target) {
+      z.eating = true; z.x = target.x - 15;
+      z.eatTimer += dt;
+      if (z.eatTimer >= z.eatInterval) { z.eatTimer = 0; target.hp -= z.damage; if (target.hp <= 0) addParticles(target.x, target.y, target.type.color, 12); }
+    } else { z.eating = false; z.eatTimer = 0; z.x -= z.speed * dt; }
+    if (z.x < GRID_X - 20) { G.gameOver = true; showGameOver(); }
+  });
+  G.zombies = G.zombies.filter(z => z.hp > 0);
+
+  // Projectiles
+  G.projectiles.forEach(p => {
+    p.x += p.speed * dt;
+    for (const z of G.zombies) {
+      if (z.hp <= 0 || z.row !== p.row) continue;
+      if (Math.abs(p.x - z.x) < 20 && Math.abs(p.y - z.y) < 30) {
+        z.hp -= p.damage; p.hit = true;
+        addParticles(p.x, p.y, '#8f8', 5);
+        if (p.slow > 0) z.slowTimer = p.slowDuration;
+        if (z.hp <= 0) addParticles(z.x, z.y, z.type.color, 15);
+        break;
+      }
+    }
+  });
+  G.projectiles = G.projectiles.filter(p => !p.hit && p.x < GRID_X+COLS*CELL_W+50);
+
+  // Particles
+  G.particles.forEach(p => { p.x += p.vx*dt; p.y += p.vy*dt; p.vy += 120*dt; p.life--; });
+  G.particles = G.particles.filter(p => p.life > 0);
+
+  processWave(dt);
+
+  if (G.wave > G.maxWaves && G.zombies.filter(z=>z.hp>0).length === 0 && !G.gameOver) {
+    G.victory = true; G.gameOver = true; showGameOver();
+  }
+
+  updateUI();
+}
+
+// ---------- Draw ----------
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Lawn
+  const grad = ctx.createLinearGradient(0, GRID_Y, 0, GRID_Y+ROWS*CELL_H);
+  grad.addColorStop(0, '#7ec850'); grad.addColorStop(0.5, '#6ab840'); grad.addColorStop(1, '#5a9a30');
+  ctx.fillStyle = grad;
+  ctx.fillRect(GRID_X, GRID_Y, COLS*CELL_W, ROWS*CELL_H);
+  for (let r = 0; r <= ROWS; r++) { ctx.strokeStyle='rgba(0,80,0,0.1)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(GRID_X, GRID_Y+r*CELL_H); ctx.lineTo(GRID_X+COLS*CELL_W, GRID_Y+r*CELL_H); ctx.stroke(); }
+  for (let c = 0; c <= COLS; c++) { ctx.beginPath(); ctx.moveTo(GRID_X+c*CELL_W, GRID_Y); ctx.lineTo(GRID_X+c*CELL_W, GRID_Y+ROWS*CELL_H); ctx.stroke(); }
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if ((r+c)%2===0) { ctx.fillStyle='rgba(255,255,255,0.03)'; ctx.fillRect(GRID_X+c*CELL_W, GRID_Y+r*CELL_H, CELL_W, CELL_H); }
+  ctx.fillStyle = '#5a3d2b'; ctx.fillRect(0, 0, GRID_X, H);
+  ctx.fillStyle = '#3d2a1c'; ctx.fillRect(0, 0, W, GRID_Y);
+
+  // Plants
+  G.plants.forEach(p => {
+    if (p.hp <= 0) return;
+    const hpR = p.hp / p.maxHp;
+    if (hpR < 1) { ctx.fillStyle='rgba(0,0,0,0.4)'; ctx.fillRect(p.x-15, p.y-30, 30, 4); ctx.fillStyle=hpR>0.5?'#4a4':hpR>0.25?'#cc4':'#c44'; ctx.fillRect(p.x-15, p.y-30, 30*hpR, 4); }
+    ctx.save(); ctx.translate(p.x, p.y + Math.sin(G.time*2+p.phase)*2);
+    const t = p.type;
+    if (t.id === 'sunflower') {
+      for (let i=0;i<8;i++) { const a=i/8*6.28+G.time*0.5; ctx.save(); ctx.rotate(a); ctx.fillStyle='#ffd700'; ctx.beginPath(); ctx.ellipse(12,0,7,4,0,0,6.28); ctx.fill(); ctx.restore(); }
+      ctx.fillStyle='#8a5a2a'; ctx.beginPath(); ctx.arc(0,0,8,0,6.28); ctx.fill();
+      ctx.fillStyle='#6a4a1a'; ctx.beginPath(); ctx.arc(0,0,5,0,6.28); ctx.fill();
+      ctx.fillStyle='#3a7a2a'; ctx.fillRect(-3,5,6,20);
+    } else if (t.id === 'peashooter') {
+      ctx.fillStyle='#3a7a2a'; ctx.fillRect(-3,5,6,20);
+      ctx.fillStyle='#4a8a3f'; ctx.beginPath(); ctx.arc(0,-2,14,0,6.28); ctx.fill();
+      ctx.fillStyle='#3a7a2f'; ctx.fillRect(8,-8,16,10); ctx.fillStyle='#2a5a1f'; ctx.fillRect(20,-6,6,6);
+      ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(-2,-6,5,0,6.28); ctx.fill();
+      ctx.fillStyle='#1a3a0a'; ctx.beginPath(); ctx.arc(-1,-6,3,0,6.28); ctx.fill();
+    } else if (t.id === 'snowpea') {
+      ctx.fillStyle='#3a7a2a'; ctx.fillRect(-3,5,6,20);
+      ctx.fillStyle='#5ac8fa'; ctx.beginPath(); ctx.arc(0,-2,14,0,6.28); ctx.fill();
+      ctx.fillStyle='#4ab8ea'; ctx.fillRect(8,-8,16,10); ctx.fillStyle='#3a9aca'; ctx.fillRect(20,-6,6,6);
+      ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(-2,-6,5,0,6.28); ctx.fill();
+      ctx.fillStyle='#2a7aaa'; ctx.beginPath(); ctx.arc(-1,-6,3,0,6.28); ctx.fill();
+      ctx.strokeStyle='rgba(90,200,250,0.2)'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(0,-2,18+Math.sin(G.time*3)*2,0,6.28); ctx.stroke();
+    } else if (t.id === 'wallnut') {
+      ctx.fillStyle='#c4a050'; ctx.beginPath(); ctx.ellipse(0,0,18,22,0,0,6.28); ctx.fill();
+      ctx.fillStyle='#b49040'; ctx.beginPath(); ctx.ellipse(-4,-4,6,5,0,0,6.28); ctx.fill(); ctx.beginPath(); ctx.ellipse(4,-2,5,4,0,0,6.28); ctx.fill();
+      ctx.fillStyle='#3a2a0a'; ctx.beginPath(); ctx.arc(-6,-6,3,0,6.28); ctx.fill(); ctx.beginPath(); ctx.arc(4,-5,3,0,6.28); ctx.fill();
+      if (hpR < 0.5) { ctx.strokeStyle='#6a4a1a'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(-8,4); ctx.lineTo(-2,8); ctx.lineTo(4,4); ctx.lineTo(10,8); ctx.stroke(); }
+    }
+    ctx.restore();
+  });
+
+  // Zombies
+  G.zombies.forEach(z => {
+    if (z.hp <= 0) return;
+    const hpR = z.hp / z.maxHp;
+    if (hpR < 1) { ctx.fillStyle='rgba(0,0,0,0.4)'; ctx.fillRect(z.x-15, z.y-38, 30, 4); ctx.fillStyle=hpR>0.5?'#4a4':hpR>0.25?'#cc4':'#c44'; ctx.fillRect(z.x-15, z.y-38, 30*hpR, 4); }
+    ctx.save(); ctx.translate(z.x, z.y + Math.sin(G.time*5+z.phase)*2);
+    ctx.fillStyle=z.type.color; ctx.fillRect(-10,-5,20,28);
+    ctx.fillStyle='#8a9a6a'; ctx.beginPath(); ctx.arc(0,-14,14,0,6.28); ctx.fill();
+    if (z.type.id==='cone') { ctx.fillStyle='#ff8c00'; ctx.beginPath(); ctx.moveTo(-12,-16); ctx.lineTo(0,-34); ctx.lineTo(12,-16); ctx.closePath(); ctx.fill(); ctx.strokeStyle='#cc6a00'; ctx.lineWidth=2; ctx.stroke(); }
+    else if (z.type.id==='bucket') { ctx.fillStyle='#888'; ctx.fillRect(-14,-26,28,16); ctx.fillStyle='#666'; ctx.fillRect(-15,-26,30,4); }
+    ctx.fillStyle='#ff4444'; ctx.beginPath(); ctx.arc(-4,-16,2.5,0,6.28); ctx.fill(); ctx.beginPath(); ctx.arc(4,-16,2.5,0,6.28); ctx.fill();
+    ctx.fillStyle='#7a8a5a'; ctx.fillRect(-16,-2,6,4); ctx.fillRect(10,-2,6,4);
+    ctx.fillStyle='#5a6a3a'; const l=Math.sin(G.time*5+z.phase)*3; ctx.fillRect(-8+l,23,6,8); ctx.fillRect(2-l,23,6,8);
+    ctx.restore();
+  });
+
+  // Projectiles
+  G.projectiles.forEach(p => {
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.size+1, 0, 6.28);
+    ctx.fillStyle = p.slow > 0 ? '#7ad8fa' : '#4a8a3f';
+    ctx.fill();
+    if (p.slow > 0) { ctx.strokeStyle='rgba(255,255,255,0.3)'; ctx.lineWidth=1; ctx.stroke(); }
+  });
+
+  // Suns
+  G.suns.forEach(s => {
+    if (s.collected && s.alpha<=0) return;
+    ctx.save(); ctx.globalAlpha = s.alpha;
+    const x=s.x, y=s.y, r=s.collected?s.size*s.alpha:s.size;
+    const g=ctx.createRadialGradient(x, y, r*0.3, x, y, r*1.5); g.addColorStop(0,'rgba(255,215,0,0.3)'); g.addColorStop(1,'rgba(255,215,0,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(x,y,r*1.5,0,6.28); ctx.fill();
+    const g2=ctx.createRadialGradient(x-r*0.2,y-r*0.2,0,x,y,r); g2.addColorStop(0,'#fff8dc'); g2.addColorStop(0.5,'#ffd700'); g2.addColorStop(1,'#ff8c00');
+    ctx.fillStyle=g2; ctx.beginPath(); ctx.arc(x,y,r,0,6.28); ctx.fill();
+    ctx.fillStyle='#5a3a0a'; ctx.font='bold 11px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(s.value,x,y+1);
+    ctx.restore();
+  });
+
+  // Particles
+  G.particles.forEach(p => { const a=p.life/p.maxLife; ctx.save(); ctx.globalAlpha=a; ctx.fillStyle=p.color; ctx.beginPath(); ctx.arc(p.x,p.y,p.size*a,0,6.28); ctx.fill(); ctx.restore(); });
+
+  // Preview
+  if (G.selectedPlant) {
+    const rect = canvas.getBoundingClientRect();
+    const cell = cellFromPos(G._mx * (W/rect.width), G._my * (H/rect.height));
+    if (cell) {
+      ctx.strokeStyle='rgba(255,215,0,0.5)'; ctx.lineWidth=2; ctx.setLineDash([5,5]);
+      ctx.strokeRect(GRID_X+cell.col*CELL_W, GRID_Y+cell.row*CELL_H, CELL_W, CELL_H);
+      ctx.setLineDash([]);
+      ctx.fillStyle = isOccupied(cell.row,cell.col) ? 'rgba(255,0,0,0.15)' : 'rgba(255,215,0,0.08)';
+      ctx.fillRect(GRID_X+cell.col*CELL_W, GRID_Y+cell.row*CELL_H, CELL_W, CELL_H);
+    }
+  }
+}
+
+// ---------- Game Over ----------
+function showGameOver() {
+  document.getElementById('gameOverOverlay').classList.add('show');
+  const t = document.getElementById('gameOverTitle');
+  const m = document.getElementById('gameOverMsg');
+  const b = document.getElementById('gameOverBox');
+  if (G.victory) { t.textContent='你赢了！'; m.textContent='成功守护了花园！'; b.className='game-over-box win'; }
+  else { t.textContent='游戏结束'; m.textContent='僵尸闯入了你的房子！'; b.className='game-over-box'; }
+}
+
+function restartGame() { document.getElementById('gameOverOverlay').classList.remove('show'); initGame(); }
+
+// ---------- Input ----------
+canvas.addEventListener('mousemove', e => { const r=canvas.getBoundingClientRect(); G._mx=e.clientX-r.left; G._my=e.clientY-r.top; });
+canvas.addEventListener('click', e => {
+  if (G.gameOver) return;
+  const r=canvas.getBoundingClientRect(), sx=W/r.width, sy=H/r.height, mx=(e.clientX-r.left)*sx, my=(e.clientY-r.top)*sy;
+  for (let i=G.suns.length-1;i>=0;i--) { const s=G.suns[i]; if(s.collected) continue; if((mx-s.x)**2+(my-s.y)**2 < s.size*s.size) { s.collected=true; G.sun+=s.value; updateUI(); return; } }
+  if (!G.selectedPlant) return;
+  const cell = cellFromPos(mx, my);
+  if (!cell || isOccupied(cell.row,cell.col) || G.sun < G.selectedPlant.cost) return;
+  addPlant(G.selectedPlant, cell.row, cell.col);
+});
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault(); const t=e.touches[0], r=canvas.getBoundingClientRect(), sx=W/r.width, sy=H/r.height, mx=(t.clientX-r.left)*sx, my=(t.clientY-r.top)*sy;
+  for (let i=G.suns.length-1;i>=0;i--) { const s=G.suns[i]; if(s.collected) continue; if((mx-s.x)**2+(my-s.y)**2 < (s.size+10)**2) { s.collected=true; G.sun+=s.value; updateUI(); return; } }
+  if (!G.selectedPlant) return;
+  const cell = cellFromPos(mx, my);
+  if (!cell || isOccupied(cell.row,cell.col) || G.sun < G.selectedPlant.cost) return;
+  addPlant(G.selectedPlant, cell.row, cell.col);
+}, { passive: false });
+
+document.addEventListener('keydown', e => {
+  if (e.key==='1') selectPlant('sunflower'); else if (e.key==='2') selectPlant('peashooter');
+  else if (e.key==='3') selectPlant('snowpea'); else if (e.key==='4') selectPlant('wallnut');
+  else if (e.key==='Escape') { G.selectedPlant=null; updateUI(); }
+  else if ((e.key==='r'||e.key==='R') && G.gameOver) restartGame();
+});
+
+// ---------- Loop ----------
+let last = 0;
+function loop(ts) {
+  const dt = Math.min((ts-last)/1000, 0.05);
+  last = ts;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+initGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
